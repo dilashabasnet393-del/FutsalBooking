@@ -22,23 +22,32 @@ const bookingSchema = new mongoose.Schema(
 
         startTime: {
             type: String,
-            required: true
+            required: true,
+            match: /^([01]\d|2[0-3]):00$/
         },
 
         endTime: {
             type: String,
-            required: true
+            required: true,
+            match: /^([01]\d|2[0-3]|24):00$/
         },
 
         totalPrice: {
             type: Number,
-            required: true
+            required: true,
+            min: 0
         },
 
         status: {
             type: String,
             enum: ["pending", "confirmed", "cancelled"],
             default: "pending"
+        },
+
+        slotKey: {
+            type: String,
+            unique: true,
+            sparse: true
         }
     },
     { timestamps: true }

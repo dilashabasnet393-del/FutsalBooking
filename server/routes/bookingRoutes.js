@@ -13,9 +13,13 @@ const {
     updateBooking,
     cancelBooking
 } = require("../controllers/bookingController");
+console.log("protect:", typeof protect);
+console.log("createBooking:", typeof createBooking);
 
 // Create booking (logged-in users)
 router.post("/", protect, createBooking);
+console.log("protect:", typeof protect);
+console.log("createBooking:", typeof createBooking);
 
 // Get all bookings (admin only)
 router.get("/", protect, adminOnly, getAllBookings);

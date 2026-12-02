@@ -1,150 +1,193 @@
 
+
+const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
 const Court = require("../models/Court");
 
-// Create a new booking
+// Convert date string into a valid date
+const getBookingDate = (dateString) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+        return null;
+    }
+
+    const date = new Date(`${dateString}T00:00:00.000Z`);
+
+    if (date.toISOString().slice(0, 10) !== dateString) {
+        return null;
+    }
+
+    return date;
+};
+
+// Check whether the selected date is in the past
+const isPastDate = (dateString) => {
+    const today = new Date();
+    const todayString =
+        `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+    return dateString < todayString;
+};
+
+// Validate one-hour booking slots
+const isValidSlot = (startTime, endTime) => {
+    const timePattern = /^([01]\d|2[0-3]):00$/;
+    const endPattern = /^([01]\d|2[0-3]|24):00$/;
+
+    if (!timePattern.test(startTime) || !endPattern.test(endTime)) {
+        return false;
+    }
+
+    const startHour = Number(startTime.split(":")[0]);
+    const endHour = Number(endTime.split(":")[0]);
+
+    return endHour === startHour + 1;
+};
+
+// Generate unique slot key
+const makeSlotKey = (court, date, startTime) => {
+    return `${court}_${date}_${startTime}`;
+};
+
+// CREATE BOOKING
 const createBooking = async (req, res) => {
     try {
         const {
             court,
             bookingDate,
             startTime,
-            endTime,
-            totalPrice
+            endTime
         } = req.body;
 
-        // Check required fields
-        if (
-            !court ||
-            !bookingDate ||
-            !startTime ||
-            !endTime ||
-            totalPrice === undefined
-        ) {
+        if (!court || !bookingDate || !startTime || !endTime) {
             return res.status(400).json({
                 message: "Please provide all booking details"
             });
         }
-        // Validate booking date
-const selectedDate = new Date(bookingDate);
 
-if (isNaN(selectedDate.getTime())) {
-    return res.status(400).json({
-        message: "Invalid booking date"
-    });
-}
-
-// Check that booking date is not in the past
-const today = new Date();
-today.setHours(0, 0, 0, 0);
-selectedDate.setHours(0, 0, 0, 0);
-
-if (selectedDate < today) {
-    return res.status(400).json({
-        message: "Booking date cannot be in the past"
-    });
-}
-
-// Validate time format
-const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-if (!timeRegex.test(startTime) || !timeRegex.test(endTime)) {
-    return res.status(400).json({
-        message: "Please provide valid time in HH:MM format"
-    });
-}
-
-// Check end time
-if (endTime <= startTime) {
-    return res.status(400).json({
-        message: "End time must be later than start time"
-    });
-}
-        // Check whether court exists
-        const existingCourt = await Court.findById(court);
-
-        if (!existingCourt) {
-            return res.status(404).json({
-                message: "Court not found"
+        if (!mongoose.Types.ObjectId.isValid(court)) {
+            return res.status(400).json({
+                message: "Invalid court ID"
             });
         }
 
-        // Create booking
+        const date = getBookingDate(bookingDate);
+
+        if (!date || isPastDate(bookingDate)) {
+            return res.status(400).json({
+                message: "Please select a valid future date"
+            });
+        }
+
+        if (!isValidSlot(startTime, endTime)) {
+            return res.status(400).json({
+                message: "Please select a valid one-hour slot"
+            });
+        }
+
+        const existingCourt = await Court.findById(court);
+
+        if (!existingCourt || !existingCourt.available) {
+            return res.status(404).json({
+                message: "Court is not available"
+            });
+        }
+
+        const slotKey = makeSlotKey(court, bookingDate, startTime);
+
+        const existingBooking = await Booking.findOne({ slotKey });
+
+        if (existingBooking) {
+            return res.status(409).json({
+                message: "This time slot is already booked"
+            });
+        }
+
         const booking = await Booking.create({
             user: req.user.userId,
             court,
-            bookingDate,
+            bookingDate: date,
             startTime,
             endTime,
-            totalPrice
+            totalPrice: existingCourt.pricePerHour,
+            status: "pending",
+            slotKey
         });
 
-        res.status(201).json({
-            message: "Booking created successfully!",
+        return res.status(201).json({
+            message: "Booking created successfully",
             booking
         });
 
     } catch (error) {
         console.error("Create booking error:", error);
 
-        res.status(500).json({
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: "This time slot is already booked"
+            });
+        }
+
+        return res.status(500).json({
             message: "Server error while creating booking"
         });
     }
 };
 
-
-// Get all bookings (Admin)
+// GET ALL BOOKINGS (ADMIN)
 const getAllBookings = async (req, res) => {
     try {
         const bookings = await Booking.find()
             .populate("user", "name email")
-            .populate("court", "name location pricePerHour");
+            .populate("court")
+            .sort({ createdAt: -1 });
 
-        res.status(200).json({
+        return res.status(200).json({
             count: bookings.length,
             bookings
         });
 
     } catch (error) {
-        console.error("Get bookings error:", error);
-
-        res.status(500).json({
-            message: "Server error while fetching bookings"
+        console.error("Get all bookings error:", error);
+        return res.status(500).json({
+            message: "Server error"
         });
     }
 };
 
-
-// Get bookings of the logged-in user
+// GET LOGGED-IN USER BOOKINGS
 const getMyBookings = async (req, res) => {
     try {
         const bookings = await Booking.find({
             user: req.user.userId
         })
-            .populate("court", "name location pricePerHour");
+            .populate("court")
+            .sort({ createdAt: -1 });
 
-        res.status(200).json({
+        return res.status(200).json({
             count: bookings.length,
             bookings
         });
 
     } catch (error) {
         console.error("Get my bookings error:", error);
-
-        res.status(500).json({
-            message: "Server error while fetching your bookings"
+        return res.status(500).json({
+            message: "Server error"
         });
     }
 };
 
-
-// Get a single booking by ID
+// GET SINGLE BOOKING
 const getBookingById = async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({
+                message: "Invalid booking ID"
+            });
+        }
+
         const booking = await Booking.findById(req.params.id)
             .populate("user", "name email")
-            .populate("court", "name location pricePerHour");
+            .populate("court");
 
         if (!booking) {
             return res.status(404).json({
@@ -152,131 +195,175 @@ const getBookingById = async (req, res) => {
             });
         }
 
-        // Check booking ownership
-        if (
-            req.user.role !== "admin" &&
-            booking.user._id.toString() !== req.user.userId
-        ) {
+        const ownerId = booking.user?._id?.toString();
+        const isOwner = ownerId === req.user.userId.toString();
+        const isAdmin = req.user.role === "admin";
+
+        if (!isOwner && !isAdmin) {
             return res.status(403).json({
-                message: "Access denied. You can only view your own bookings."
+                message: "Access denied"
             });
         }
 
-        res.status(200).json({
-            booking
-        });
+        return res.status(200).json({ booking });
 
     } catch (error) {
-        console.error("Get booking by ID error:", error);
-
-        res.status(500).json({
-            message: "Server error while fetching booking"
+        console.error("Get booking error:", error);
+        return res.status(500).json({
+            message: "Server error"
         });
     }
 };
 
-
-// Update an existing booking
+// UPDATE BOOKING
 const updateBooking = async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({
+                message: "Invalid booking ID"
+            });
+        }
+
         const booking = await Booking.findById(req.params.id);
 
-        // Check whether booking exists
         if (!booking) {
             return res.status(404).json({
                 message: "Booking not found"
             });
         }
 
-        // Check booking ownership
-        if (
-            req.user.role !== "admin" &&
-            booking.user.toString() !== req.user.userId
-        ) {
+        const isOwner =
+            booking.user.toString() === req.user.userId.toString();
+
+        const isAdmin = req.user.role === "admin";
+
+        if (!isOwner && !isAdmin) {
             return res.status(403).json({
-                message: "Access denied. You can only update your own bookings."
+                message: "You cannot update this booking"
             });
         }
 
-        // Update allowed booking fields
+        if (booking.status === "cancelled") {
+            return res.status(400).json({
+                message: "Cancelled bookings cannot be updated"
+            });
+        }
+
         const { bookingDate, startTime, endTime } = req.body;
 
-        if (bookingDate !== undefined) {
-            booking.bookingDate = bookingDate;
+        if (!bookingDate || !startTime || !endTime) {
+            return res.status(400).json({
+                message: "Please provide date and time"
+            });
         }
 
-        if (startTime !== undefined) {
-            booking.startTime = startTime;
+        const date = getBookingDate(bookingDate);
+
+        if (!date || isPastDate(bookingDate) ||
+            !isValidSlot(startTime, endTime)) {
+            return res.status(400).json({
+                message: "Invalid booking date or time"
+            });
         }
 
-        if (endTime !== undefined) {
-            booking.endTime = endTime;
+        const slotKey = makeSlotKey(
+            booking.court,
+            bookingDate,
+            startTime
+        );
+
+        const existingBooking = await Booking.findOne({
+            slotKey,
+            _id: { $ne: booking._id }
+        });
+
+        if (existingBooking) {
+            return res.status(409).json({
+                message: "This time slot is already booked"
+            });
         }
+
+        booking.bookingDate = date;
+        booking.startTime = startTime;
+        booking.endTime = endTime;
+        booking.slotKey = slotKey;
 
         await booking.save();
 
-        res.status(200).json({
-            message: "Booking updated successfully!",
+        return res.status(200).json({
+            message: "Booking updated successfully",
             booking
         });
 
     } catch (error) {
         console.error("Update booking error:", error);
 
-        res.status(500).json({
-            message: "Server error while updating booking"
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: "This time slot is already booked"
+            });
+        }
+
+        return res.status(500).json({
+            message: "Server error"
         });
     }
 };
 
-// Cancel an existing booking
+// CANCEL BOOKING
 const cancelBooking = async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({
+                message: "Invalid booking ID"
+            });
+        }
+
         const booking = await Booking.findById(req.params.id);
 
-        // Check whether booking exists
         if (!booking) {
             return res.status(404).json({
                 message: "Booking not found"
             });
         }
 
-        // Check booking ownership
-        if (
-            req.user.role !== "admin" &&
-            booking.user.toString() !== req.user.userId
-        ) {
+        const isOwner =
+            booking.user.toString() === req.user.userId.toString();
+
+        const isAdmin = req.user.role === "admin";
+
+        if (!isOwner && !isAdmin) {
             return res.status(403).json({
-                message: "Access denied. You can only cancel your own bookings."
+                message: "You are not allowed to cancel this booking"
             });
         }
 
-        // Check whether already cancelled
         if (booking.status === "cancelled") {
             return res.status(400).json({
-                message: "Booking is already cancelled"
+                message: "This booking is already cancelled"
             });
         }
 
-        // Update booking status
         booking.status = "cancelled";
+        booking.slotKey = undefined;
 
         await booking.save();
 
-        res.status(200).json({
-            message: "Booking cancelled successfully!",
+        return res.status(200).json({
+            message: "Booking cancelled successfully",
             booking
         });
 
     } catch (error) {
         console.error("Cancel booking error:", error);
 
-        res.status(500).json({
+        return res.status(500).json({
             message: "Server error while cancelling booking"
         });
     }
 };
-// Export all controller functions
+
+// EXPORT ALL CONTROLLERS
 module.exports = {
     createBooking,
     getAllBookings,

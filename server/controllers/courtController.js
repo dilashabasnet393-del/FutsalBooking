@@ -113,13 +113,15 @@ const updateCourt = async (req, res) => {
 };
 
 
-// ==================================
-// 5. DELETE COURT
-// ==================================
+
 
 const deleteCourt = async (req, res) => {
     try {
-        const court = await Court.findByIdAndDelete(req.params.id);
+        const { id } = req.params;
+
+        console.log("Deleting court ID:", id);
+
+        const court = await Court.findByIdAndDelete(id);
 
         if (!court) {
             return res.status(404).json({
@@ -128,12 +130,16 @@ const deleteCourt = async (req, res) => {
         }
 
         res.status(200).json({
-            message: "Court deleted successfully!"
+            message: "Court deleted successfully!",
+            court
         });
 
     } catch (error) {
+        console.error("Delete court error:", error);
+
         res.status(400).json({
-            message: "Could not delete court"
+            message: "Could not delete court",
+            error: error.message
         });
     }
 };
