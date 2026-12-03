@@ -1,5 +1,4 @@
 
-
 const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
 const Court = require("../models/Court");
@@ -22,6 +21,7 @@ const getBookingDate = (dateString) => {
 // Check whether the selected date is in the past
 const isPastDate = (dateString) => {
     const today = new Date();
+
     const todayString =
         `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
@@ -48,7 +48,11 @@ const makeSlotKey = (court, date, startTime) => {
     return `${court}_${date}_${startTime}`;
 };
 
-// CREATE BOOKING
+
+// ==================================
+// 1. CREATE BOOKING
+// ==================================
+
 const createBooking = async (req, res) => {
     try {
         const {
@@ -58,18 +62,21 @@ const createBooking = async (req, res) => {
             endTime
         } = req.body;
 
+        // Check required fields
         if (!court || !bookingDate || !startTime || !endTime) {
             return res.status(400).json({
                 message: "Please provide all booking details"
             });
         }
 
+        // Validate court ID
         if (!mongoose.Types.ObjectId.isValid(court)) {
             return res.status(400).json({
                 message: "Invalid court ID"
             });
         }
 
+        // Validate date
         const date = getBookingDate(bookingDate);
 
         if (!date || isPastDate(bookingDate)) {
@@ -78,12 +85,14 @@ const createBooking = async (req, res) => {
             });
         }
 
+        // Validate time slot
         if (!isValidSlot(startTime, endTime)) {
             return res.status(400).json({
                 message: "Please select a valid one-hour slot"
             });
         }
 
+        // Find court
         const existingCourt = await Court.findById(court);
 
         if (!existingCourt || !existingCourt.available) {
@@ -92,8 +101,10 @@ const createBooking = async (req, res) => {
             });
         }
 
+        // Generate unique slot key
         const slotKey = makeSlotKey(court, bookingDate, startTime);
 
+        // Check whether slot is already booked
         const existingBooking = await Booking.findOne({ slotKey });
 
         if (existingBooking) {
@@ -102,6 +113,7 @@ const createBooking = async (req, res) => {
             });
         }
 
+        // Save booking
         const booking = await Booking.create({
             user: req.user.userId,
             court,
@@ -133,7 +145,11 @@ const createBooking = async (req, res) => {
     }
 };
 
-// GET ALL BOOKINGS (ADMIN)
+
+// ==================================
+// 2. GET ALL BOOKINGS (ADMIN)
+// ==================================
+
 const getAllBookings = async (req, res) => {
     try {
         const bookings = await Booking.find()
@@ -148,13 +164,18 @@ const getAllBookings = async (req, res) => {
 
     } catch (error) {
         console.error("Get all bookings error:", error);
+
         return res.status(500).json({
             message: "Server error"
         });
     }
 };
 
-// GET LOGGED-IN USER BOOKINGS
+
+// ==================================
+// 3. GET LOGGED-IN USER BOOKINGS
+// ==================================
+
 const getMyBookings = async (req, res) => {
     try {
         const bookings = await Booking.find({
@@ -170,13 +191,95 @@ const getMyBookings = async (req, res) => {
 
     } catch (error) {
         console.error("Get my bookings error:", error);
+
         return res.status(500).json({
             message: "Server error"
         });
     }
 };
 
-// GET SINGLE BOOKING
+
+// ==================================
+// 4. GET COURT AVAILABILITY
+// ==================================
+
+const getCourtAvailability = async (req, res) => {
+    try {
+        const { courtId, date: dateString } = req.query;
+
+        // Check required parameters
+        if (!courtId || !dateString) {
+            return res.status(400).json({
+                message: "Please provide court ID and date"
+            });
+        }
+
+        // Validate court ID
+        if (!mongoose.Types.ObjectId.isValid(courtId)) {
+            return res.status(400).json({
+                message: "Invalid court ID"
+            });
+        }
+
+        // Validate date
+        const date = getBookingDate(dateString);
+
+        if (!date) {
+            return res.status(400).json({
+                message: "Invalid booking date"
+            });
+        }
+
+        // Find court
+        const court = await Court.findById(courtId);
+
+        if (!court) {
+            return res.status(404).json({
+                message: "Court not found"
+            });
+        }
+
+        // Calculate next date
+        const nextDate = new Date(
+            date.getTime() + 24 * 60 * 60 * 1000
+        );
+
+        // Find pending and confirmed bookings
+        const bookings = await Booking.find({
+            court: courtId,
+            bookingDate: {
+                $gte: date,
+                $lt: nextDate
+            },
+            status: {
+                $in: ["pending", "confirmed"]
+            }
+        })
+            .select("startTime endTime -_id")
+            .sort({ startTime: 1 });
+
+        return res.status(200).json({
+            courtAvailable: court.available,
+            bookedSlots: bookings.map((booking) => ({
+                startTime: booking.startTime,
+                endTime: booking.endTime
+            }))
+        });
+
+    } catch (error) {
+        console.error("Court availability error:", error);
+
+        return res.status(500).json({
+            message: "Unable to check court availability"
+        });
+    }
+};
+
+
+// ==================================
+// 5. GET SINGLE BOOKING
+// ==================================
+
 const getBookingById = async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -209,13 +312,18 @@ const getBookingById = async (req, res) => {
 
     } catch (error) {
         console.error("Get booking error:", error);
+
         return res.status(500).json({
             message: "Server error"
         });
     }
 };
 
-// UPDATE BOOKING
+
+// ==================================
+// 6. UPDATE BOOKING
+// ==================================
+
 const updateBooking = async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -259,8 +367,11 @@ const updateBooking = async (req, res) => {
 
         const date = getBookingDate(bookingDate);
 
-        if (!date || isPastDate(bookingDate) ||
-            !isValidSlot(startTime, endTime)) {
+        if (
+            !date ||
+            isPastDate(bookingDate) ||
+            !isValidSlot(startTime, endTime)
+        ) {
             return res.status(400).json({
                 message: "Invalid booking date or time"
             });
@@ -310,7 +421,11 @@ const updateBooking = async (req, res) => {
     }
 };
 
-// CANCEL BOOKING
+
+// ==================================
+// 7. CANCEL BOOKING
+// ==================================
+
 const cancelBooking = async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -363,11 +478,16 @@ const cancelBooking = async (req, res) => {
     }
 };
 
+
+// ==================================
 // EXPORT ALL CONTROLLERS
+// ==================================
+
 module.exports = {
     createBooking,
     getAllBookings,
     getMyBookings,
+    getCourtAvailability,
     getBookingById,
     updateBooking,
     cancelBooking

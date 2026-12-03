@@ -32,7 +32,8 @@ const registerUser = async (req, res) => {
         const user = await User.create({
             name: name.trim(),
             email: email.trim().toLowerCase(),
-            password: hashedPassword
+            password: hashedPassword,
+            role:"user"
         });
 
         // Send response without password
@@ -56,9 +57,8 @@ const registerUser = async (req, res) => {
 };
 
 
-// ==================================
 // 2. LOGIN EXISTING USER
-// ==================================
+
 
 const loginUser = async (req, res) => {
     try {

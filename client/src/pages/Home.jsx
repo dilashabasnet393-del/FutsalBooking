@@ -10,9 +10,11 @@ import {
 } from "lucide-react";
 
 import heroFutsal from "../assets/hero-futsal.jpg";
+import footballCourt from "../assets/football-court.jpg";
 import "../App.css";
 
 import Navbar from "../components/Navbar";
+
 import Footer from "../components/Footer";
 
 function Home() {
@@ -180,7 +182,7 @@ function Home() {
         <section className="court-image-section">
           <div className="court-image-container">
             <img
-              src="/images/football-court.jpg"
+              src={footballCourt}
               alt="Green futsal football court"
               className="football-court-image"
             />

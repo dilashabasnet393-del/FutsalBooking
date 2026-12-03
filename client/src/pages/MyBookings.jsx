@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarDays,
@@ -15,42 +15,135 @@ import "../App.css";
 
 function MyBookings() {
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+
+  const [loading, setLoading] = useState(
+    () => Boolean(localStorage.getItem("token"))
+  );
+
+  const [error, setError] = useState(
+    () =>
+      localStorage.getItem("token")
+        ? ""
+        : "Please log in to view your bookings."
+  );
+
+  const [cancellingId, setCancellingId] = useState(null);
+
+  // Fetch logged-in user's bookings
+  const fetchBookings = useCallback(async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) return;
+
+    try {
+      const response = await API.get("/bookings/my-bookings", {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      setBookings(response.data.bookings || []);
+      setError("");
+
+    } catch (err) {
+      console.error("Fetch bookings error:", err);
+
+      setError(
+        err.response?.data?.message ||
+        "Unable to load your bookings."
+      );
+
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchBookings = async () => {
-      try {
-        const token = localStorage.getItem("token");
+  const token = localStorage.getItem("token");
 
-        if (!token) {
-          setError("Please log in to view your bookings.");
-          return;
-        }
+  if (!token) {
+    return;
+  }
 
-        const response = await API.get("/bookings/my-bookings", {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+  let ignore = false;
 
+  API.get("/bookings/my-bookings", {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  })
+    .then((response) => {
+      if (!ignore) {
         setBookings(response.data.bookings || []);
-
-      } catch (err) {
+        setError("");
+      }
+    })
+    .catch((err) => {
+      if (!ignore) {
         console.error("Fetch bookings error:", err);
 
         setError(
           err.response?.data?.message ||
           "Unable to load your bookings."
         );
-
-      } finally {
+      }
+    })
+    .finally(() => {
+      if (!ignore) {
         setLoading(false);
       }
-    };
+    });
 
-    fetchBookings();
-  }, []);
+  return () => {
+    ignore = true;
+  };
+}, []);
+
+  // Cancel booking
+  const handleCancelBooking = async (bookingId) => {
+    const confirmCancel = window.confirm(
+      "Are you sure you want to cancel this booking?"
+    );
+
+    if (!confirmCancel) return;
+
+    try {
+      setCancellingId(bookingId);
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please log in again.");
+      }
+
+      await API.patch(
+        `/bookings/${bookingId}/cancel`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      alert("Booking cancelled successfully!");
+
+      // Refresh bookings after cancellation
+      await fetchBookings();
+
+    } catch (err) {
+      console.error("Cancel booking error:", err);
+
+      alert(
+        err.response?.data?.message ||
+        err.message ||
+        "Unable to cancel booking."
+      );
+
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   return (
     <>
@@ -72,12 +165,14 @@ function MyBookings() {
             <Link to="/courts">Explore Courts</Link>
           </div>
         ) : (
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-            gap: "20px",
-            marginTop: "30px"
-          }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+              gap: "20px",
+              marginTop: "30px"
+            }}
+          >
             {bookings.map((booking) => (
               <div
                 key={booking._id}
@@ -117,6 +212,26 @@ function MyBookings() {
                 <p>
                   <strong>Status:</strong> {booking.status}
                 </p>
+
+                {booking.status !== "cancelled" && (
+                  <button
+                    onClick={() => handleCancelBooking(booking._id)}
+                    disabled={cancellingId === booking._id}
+                    style={{
+                      padding: "10px 18px",
+                      backgroundColor: "#dc2626",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                      marginTop: "10px"
+                    }}
+                  >
+                    {cancellingId === booking._id
+                      ? "Cancelling..."
+                      : "Cancel Booking"}
+                  </button>
+                )}
               </div>
             ))}
           </div>

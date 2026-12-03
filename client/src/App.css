@@ -1214,3 +1214,189 @@ main {
     font-size: 27px;
   }
 }
+
+
+/* =================================
+   COURT DETAILS PAGE
+================================= */
+
+.court-details-page {
+  width: 100%;
+  max-width: 1200px;
+  min-height: 70vh;
+  margin: 0 auto;
+  padding: 40px 25px 80px;
+  background: #fffafa;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 28px;
+  color: #db2777;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.back-link:hover {
+  color: #831843;
+}
+
+.details-container {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 35px;
+  align-items: center;
+  padding: 25px;
+  background: white;
+  border: 1px solid #f0e8ec;
+  border-radius: 18px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.06);
+}
+
+.details-image {
+  width: 100%;
+  height: 380px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.details-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.details-info {
+  padding: 15px;
+}
+
+.details-tag {
+  display: inline-block;
+  padding: 8px 13px;
+  border-radius: 20px;
+  background: #fce7f3;
+  color: #db2777;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.details-info h1 {
+  margin: 20px 0 14px;
+  color: #831843;
+  font-family: 'Outfit', sans-serif;
+  font-size: clamp(27px, 3vw, 38px);
+  line-height: 1.2;
+}
+
+.details-location,
+.details-time {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 15px 0;
+  color: #786873;
+  font-size: 14px;
+}
+
+.details-description {
+  margin: 25px 0;
+  color: #786873;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.details-price {
+  margin: 20px 0;
+  color: #db2777;
+  font-size: 27px;
+  font-weight: 800;
+}
+
+.details-price span {
+  color: #888;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.book-court-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 20px;
+  padding: 12px 22px;
+  border-radius: 9px;
+  background: #db2777;
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  transition: 0.2s ease;
+}
+
+.book-court-btn:hover {
+  background: #be185d;
+  transform: translateY(-2px);
+}
+
+.court-not-found {
+  min-height: 60vh;
+  padding: 80px 20px;
+  text-align: center;
+}
+
+.court-not-found h2 {
+  margin-bottom: 15px;
+  color: #831843;
+}
+
+.court-not-found p {
+  margin-bottom: 20px;
+  color: #786873;
+}
+
+.court-not-found a {
+  color: #db2777;
+  font-weight: 700;
+}
+
+/* RESPONSIVE COURT DETAILS */
+
+@media (max-width: 768px) {
+  .court-details-page {
+    padding: 30px 18px 55px;
+  }
+
+  .details-container {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 16px;
+  }
+
+  .details-image {
+    height: 280px;
+  }
+
+  .details-info {
+    padding: 10px 5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .details-image {
+    height: 220px;
+  }
+
+  .details-container {
+    padding: 12px;
+  }
+
+  .details-info h1 {
+    font-size: 27px;
+  }
+}
