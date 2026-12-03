@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Home from "./pages/Home";
 import ExploreCourts from "./pages/ExploreCourts";
 import CourtDetails from "./pages/CourtDetails";
-import Login from "./pages/Login";
+import Login from "./pages/login";
 import AdminLogin from "./pages/AdminLogin";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
